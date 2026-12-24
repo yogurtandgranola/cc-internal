@@ -4,7 +4,7 @@ import {scorecardAccess,getLiveScorecard} from "@/lib/dal/scorecard-live";
 import {propertyForRmId,matchProperty} from "@/lib/connectors/rentmanager-live";
 import type {SessionUser} from "@/lib/authz";
 const today="2026-12-22";
-const charge:RentCharge={ChargeID:1,AccountID:2,PropertyID:9,UnitID:10,ChargeTypeID:53,Amount:400,TransactionDate:"2026-12-01",Allocations:[{AllocationID:11,PaymentID:20,ChargeID:1,PropertyID:9,UnitID:10,Amount:400,TransactionDate:"2026-12-03",IsCash:true}]};
+const charge:RentCharge={ChargeID:1,AccountID:2,PropertyID:9,UnitID:10,ChargeTypeID:53,Amount:400,TransactionDate:"2026-12-01",Allocations:[{AllocationID:11,PaymentID:20,ChargeID:1,PropertyID:9,UnitID:10,Amount:400,TransactionDate:"2026-12-03",IsCash:true,AllocationType:"PrepayAllocation"}]};
 const payment:PaymentEvidence={PaymentID:20,TransactionDate:"2026-11-30",ReversalDate:null};
 const tenants=[{TenantID:2,PropertyID:9,Status:"Current"}];
 const owner:SessionUser={id:"owner",email:"owner@example.test",name:"Owner",active:true,live:true,sessionVersion:1,grants:[{role:"owner_admin",scopeType:"org",scopeId:null}]};
@@ -13,6 +13,10 @@ describe("live scorecard source contracts",()=>{
  it("excludes noncash, future, reversed and nonrent",()=>{
   const noncash={...charge,Allocations:[{...charge.Allocations![0]!,IsCash:false}]};
   expect(rentCashByProperty(9,[noncash],[],tenants,today).cash).toBe(0);
+  const credit={...charge,Allocations:[{...charge.Allocations![0]!,AllocationType:"CreditAllocation",PaymentID:-1,IsCash:true}]};
+  expect(rentCashByProperty(9,[credit],[],tenants,today)).toEqual({due:400,cash:0,paidUnits:0,reason:null});
+  const unknown={...charge,Allocations:[{...charge.Allocations![0]!,AllocationType:"Unknown"}]};
+  expect(rentCashByProperty(9,[unknown],[payment],tenants,today).cash).toBeNull();
   expect(rentCashByProperty(9,[charge],[{...payment,ReversalDate:"2026-12-05"}],tenants,today).cash).toBe(0);
   expect(rentCashByProperty(9,[{...charge,ChargeTypeID:55}],[payment],tenants,today).cash).toBeNull();
   expect(rentCashByProperty(9,[{...charge,TransactionDate:"2026-12-23"}],[payment],tenants,today).cash).toBeNull();

@@ -1,5 +1,5 @@
 // Source-native aggregate calculations. Raw account/unit/payment IDs are ephemeral, never persisted.
-export type CashAllocation={AllocationID:number;PaymentID:number;ChargeID:number;PropertyID:number;UnitID:number;Amount:number;TransactionDate:string;IsCash:boolean};
+export type CashAllocation={AllocationID:number;PaymentID:number;ChargeID:number;PropertyID:number;UnitID:number;Amount:number;TransactionDate:string;IsCash:boolean;AllocationType:string};
 export type RentCharge={ChargeID:number;AccountID:number;PropertyID:number;UnitID:number;ChargeTypeID:number;Amount:number;TransactionDate:string;Allocations?:CashAllocation[]};
 export type PaymentEvidence={PaymentID:number;TransactionDate:string;ReversalDate?:string|null};
 export type OccupancyTenant={TenantID:number;PropertyID:number;Status:string};
@@ -25,7 +25,10 @@ export function rentCashByProperty(propertyId:number, charges:RentCharge[], paym
    for(const a of c.Allocations){
      if(!Number.isInteger(a.AllocationID)||seenAlloc.has(a.AllocationID)||a.ChargeID!==c.ChargeID||a.PropertyID!==propertyId||typeof a.IsCash!=="boolean"||!Number.isFinite(a.Amount)||!a.TransactionDate)return unavailable("Unreconciled allocation");
      seenAlloc.add(a.AllocationID);
-     if(!a.IsCash||a.TransactionDate.slice(0,10)>date)continue;
+     // RM can label CreditAllocation as IsCash=true with PaymentID=-1.
+     // Credit offsets are not cash payments, even when that source flag is true.
+     if(!a.IsCash||a.AllocationType==="CreditAllocation"||a.TransactionDate.slice(0,10)>date)continue;
+     if(!["DirectAllocation","PrepayAllocation"].includes(a.AllocationType)||!Number.isInteger(a.PaymentID)||a.PaymentID<=0)return unavailable("Unverified cash allocation type");
      const p=pay.get(a.PaymentID);if(!p||!p.TransactionDate)return unavailable("Payment provenance missing");
      if(p.TransactionDate.slice(0,10)>date||p.ReversalDate)continue;
      credited+=toCents(a.Amount);
