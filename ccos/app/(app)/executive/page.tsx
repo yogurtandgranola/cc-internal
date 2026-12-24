@@ -8,6 +8,7 @@ import { dateText, kpiText, money } from "@/lib/format";
 
 export default async function ExecutivePage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
   const user = await requireUser();
+  if(user.live){if(!dal.visibleDepartments(user).includes("executive"))forbidden();return <><PageHeader title="Executive" sub="Operating performance lives in the verified Operations scorecard."/><Link href="/operations/scorecard">Open scorecard</Link></>;}
   const sp = await searchParams;
   const scope = sp.scope === "deals" ? "deals" : "portfolio";
   const b = dal.executiveBrief(user, getStore(), scope);

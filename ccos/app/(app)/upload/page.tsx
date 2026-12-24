@@ -1,17 +1,9 @@
-import { forbidden } from "next/navigation";
-import { requireUser } from "@/lib/session";
-import { can } from "@/lib/authz";
-import { Crumbs, PageHeader } from "@/components/ui";
-import { UploadForm } from "./form";
-
-export default async function UploadPage() {
-  const user = await requireUser();
-  if (!user.live || !can(user, "upload_data")) forbidden();
-  return (
-    <>
-      <Crumbs items={[{ label: "Home", href: "/" }, { label: "Upload data" }]} />
-      <PageHeader title="Upload data" sub="Drop in the Rent Manager weekly packet for properties that are not connected live. You see a preview first, and nothing is saved until you press Save." />
-      <UploadForm />
-    </>
-  );
+import {notFound} from "next/navigation";
+import Link from "next/link";
+import {requireUser} from "@/lib/session";
+import {scorecardAccess} from "@/lib/dal/scorecard-live";
+import {PageHeader} from "@/components/ui";
+export default async function UploadPage(){
+ const u=await requireUser();if(!scorecardAccess(u))notFound();
+ return <><PageHeader title="Automatic data sync" sub="No manual files or tenant-level records are accepted."/><p className="card p-4 text-sm">The existing morning sync validates original reports and imports verified property-level aggregates only. <Link href="/operations/scorecard">Check reporting health and receipts.</Link></p></>;
 }

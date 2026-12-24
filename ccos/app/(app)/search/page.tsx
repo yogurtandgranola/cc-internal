@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import * as dal from "@/lib/dal";
+import {liveSearch} from "@/lib/dal/live-search";
+import {defaultDb} from "@/lib/live-auth";
 import { Crumbs, Empty, PageHeader } from "@/components/ui";
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await requireUser();
   const { q = "" } = await searchParams;
-  const hits = dal.search(user, q);
+  const hits = user.live?await liveSearch(user,defaultDb(),q):dal.search(user,q);
   return (
     <>
       <Crumbs items={[{ label: "Home", href: "/" }, { label: "Search" }]} />

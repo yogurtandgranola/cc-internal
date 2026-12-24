@@ -19,7 +19,8 @@ describe("rent manager live", () => {
 
   it("saves occupancy and reports unmatched names", async () => {
     const calls: unknown[][] = [];
-    const db = { query: async (sql: string, p?: unknown[]) => { if (sql.startsWith("select id")) return [{ id: "fortescue-park" }]; calls.push(p ?? []); return []; }, tx: async () => { throw new Error("no"); } } as never;
+    const q=async(sql:string,p?:unknown[])=>{if(sql.startsWith("select id"))return [{id:"fortescue-park"}];if(sql.includes("insert into public.property_period_metrics"))calls.push(p??[]);if(sql.includes("insert into public.scorecard_snapshots"))return [{property_id:"fortescue-park"}];return [];};
+    const db={query:q,tx:async(fn:(query:typeof q)=>unknown)=>fn(q)} as never;
     const json = (b: unknown) => new Response(JSON.stringify(b));
     const f = (async (url: string) => {
       if (url.includes("Authentication")) return json("tok");
@@ -30,7 +31,7 @@ describe("rent manager live", () => {
       return json([{ TenantID: 7, PropertyID: 10, Status: "Current" }, { TenantID: 8, PropertyID: 10, Status: "Current" }, { TenantID: 9, PropertyID: 99, Status: "Current" }]);
     }) as unknown as typeof fetch;
     const out = await syncOccupancy(db, f, { RENTMANAGER_BASE_URL: "https://x", RENTMANAGER_USERNAME: "u", RENTMANAGER_PASSWORD: "p", RENTMANAGER_LOCATION_ID: "1" }, new Date("2026-11-11T12:00:00Z"));
-    expect(out).toEqual({ saved: 1, unmatched: ["Mystery Park"] });
+    expect(out).toEqual({ saved: 1, inserted:1, unchanged:0, unmatched: ["Mystery Park"] });
     expect(calls[0]).toEqual(["fortescue-park", "2026-11-01", 2, 2, 400, "2026-11-11T12:00:00.000Z"]);
   });
 });

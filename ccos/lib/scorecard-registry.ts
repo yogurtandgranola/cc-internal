@@ -2,6 +2,7 @@
 // The data import credential can apply this allowlist, but cannot supply property identities.
 import {z} from "zod";
 import type {Db} from "./live-auth";
+import {SEED_PROPERTIES} from "./seed-properties";
 import {nyDate} from "./scorecard-live-metrics";
 export const propertyId=z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/);
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(d=>{try{return new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;}catch{return false;}});
@@ -20,6 +21,10 @@ export function privateCatalog(raw=process.env.SCORECARD_PROPERTY_CATALOG,today=
 export function controlledAt(id:string,date:string,catalog:CatalogEntry[]):boolean{
  const p=catalog.find(x=>x.id===id);
  return !p||p.stage==="operating"&&date>=p.verifiedSince;
+}
+// An admin-created row is not by itself proof of acquisition/control.
+export function verifiedOperatingAt(id:string,date:string,catalog:CatalogEntry[],strict=catalog.length>0||process.env.VERCEL_ENV==="production"){
+ return (catalog.some(p=>p.id===id)||SEED_PROPERTIES.some(p=>p.id===id)||!strict)&&controlledAt(id,date,catalog);
 }
 export function packetAllowed(id:string,reportDate:string,catalog:CatalogEntry[]):boolean{
  if(["emporia","parktown","spring-brook"].includes(id))return true;

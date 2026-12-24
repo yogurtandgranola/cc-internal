@@ -1,12 +1,21 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import * as dal from "@/lib/dal";
 import { Badge, Crumbs, ExtLink, Freshness, PageHeader, Sparkline, Stat, gradeTone } from "@/components/ui";
 import { dateText, money } from "@/lib/format";
+import {defaultDb} from "@/lib/live-auth";
+import {scorecardAccess,getScopedLiveScorecard} from "@/lib/dal/scorecard-live";
+import {LiveScorecard} from "@/components/live-scorecard";
 
 export default async function PropertyDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  if(user.live){
+    const m=await getScopedLiveScorecard(user,defaultDb(),undefined,id);
+    if(!m)notFound();
+    if(scorecardAccess(user))redirect("/operations/scorecard?property="+encodeURIComponent(id));
+    return <LiveScorecard m={m} selected={id}/>;
+  }
   const p = dal.getProperty(user, id);
   if (!p) notFound();
   const f = p.financials;

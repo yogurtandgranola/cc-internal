@@ -55,3 +55,6 @@ New local-only route /operations/scorecard-preview, available to owner/ops manag
 
 ### Native scorecard release
 Added the private operations scorecard, immutable aggregate observations and RLS, exact-month cash allocation collection calculation, history and coverage, source-qualified third-party import and closed-accounting/approved-plan evidence ingestion. Unverified inputs remain unavailable. No demonstration figures on the live route. Production acceptance requires a successful deployment, authorized import, replay, and first Rent Manager refresh.
+
+## Production-readiness consolidation
+One read-only operating view replaces the competing live dashboard. Full operating financial history and receipts remain owner/operations-manager scoped; limited staff retain only their authorized property's operating observations. Demo routes and APIs fail closed for live sessions. The additive sync receipt migration does not rewrite existing observations and is safe to replay. Manual raw file uploads are disabled. Existing daily and weekly automation schedules are unchanged. Remaining external evidence gaps and unavailable integration states must remain explicit.

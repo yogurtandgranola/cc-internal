@@ -9,6 +9,7 @@ const STAGES = ["Screening", "Underwriting", "LOI", "Contract", "Screened out"];
 export default async function DealsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await requireDepartment("acquisitions");
+  if(user.live)return <><PageHeader title="Deals" sub="Live deal data is not connected here."/><p className="text-sm">Continue working in the existing Asana Deal Flow CRM.</p></>;
   const deals = dal.listDeals(user, { stage: sp.stage || undefined, state: sp.state || undefined, q: sp.q || undefined, owner: sp.owner || undefined, utility: sp.utility || undefined });
   const all = dal.listDeals(user);
   const view = sp.view === "board" ? "board" : "table";

@@ -4,51 +4,12 @@ import { getStore } from "@/lib/store";
 import * as dal from "@/lib/dal";
 import { Badge, Crumbs, Freshness, PageHeader, Sparkline, gradeTone } from "@/components/ui";
 import { dateText, kpiText } from "@/lib/format";
-import { defaultDb } from "@/lib/live-auth";
-import { liveProperties } from "@/lib/dal/live-ops";
-import { rentManagerConfigured } from "@/lib/connectors/rentmanager-live";
-import { can } from "@/lib/authz";
-import { RefreshButton } from "./refresh";
-import { scorecardAccess } from "@/lib/dal/scorecard-live";
+import { LiveHome } from "../live-home";
 import { previewEnabled, previewAllowed } from "@/lib/dal/scorecard-preview";
-import { collectionsTone, occupancyTone, owedTone, THRESHOLDS } from "@/lib/live-status";
 
 export default async function OperationsPage() {
   const user = await requireDepartment("operations");
-  if (user.live) {
-    const rows = await liveProperties(user, defaultDb());
-    const connected = rentManagerConfigured();
-    return (
-      <>
-        <Crumbs items={[{ label: "Home", href: "/" }, { label: "Operations" }]} />
-        <PageHeader title="Operations" sub="Occupancy from Rent Manager (live) or from uploaded weekly packets. Only the properties you have access to are shown." actions={scorecardAccess(user)?<Link className="btn btn-primary" href="/operations/scorecard">Operations scorecard</Link>:undefined} />
-        {!connected ? <p className="card mb-4 p-3" role="status">Rent Manager is not connected yet. The owner adds the Rent Manager login in Vercel, then numbers appear here after the next refresh.</p> : null}
-        {connected && can(user, "upload_data") ? <RefreshButton /> : null}
-        <div className="card overflow-x-auto">
-          <table className="t" data-testid="property-table">
-            <thead><tr><th>Property</th><th>Occupied sites</th><th>Total sites</th><th>Occupancy</th><th>Collected so far this month</th><th>Owed by residents</th><th>As of</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.name}{r.city ? <div className="muted text-xs">{r.city}, {r.state}</div> : null}</td>
-                  <td>{r.occupied ?? "Unavailable"}</td><td>{r.rentable ?? "Unavailable"}</td>
-                  <td>{(() => { const p = r.occupied != null && r.rentable ? (r.occupied / r.rentable) * 100 : null; return p == null ? "Unavailable" : <Badge tone={occupancyTone(p)}>{p.toFixed(1)}%</Badge>; })()}</td>
-                  <td>{(() => { const p = r.charged && r.paid != null ? (r.paid / r.charged) * 100 : null; return p == null ? "Unavailable" : <Badge tone={collectionsTone(p)}>{p.toFixed(1)}%</Badge>; })()}</td>
-                  <td>{r.owed == null ? "Unavailable" : <Badge tone={owedTone(r.owed, r.charged, r.occupied)}>{r.owed.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}</Badge>}</td>
-                  <td>{r.asOf ? `${dateText(r.asOf)} (${r.source})` : "No data yet"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-label="Color key">
-          <Badge tone="good">Healthy</Badge><Badge tone="warn">Watch</Badge><Badge tone="bad">Action needed</Badge>
-          <span className="muted">Occupancy: {THRESHOLDS.occupancyGood}%+ healthy, under {THRESHOLDS.occupancyWarn}% action. Collected: {THRESHOLDS.collectionsPass}%+ healthy, under {THRESHOLDS.collectionsRed}% action. Owed: {THRESHOLDS.owedPctOfChargesWarn}% of charges watch, {THRESHOLDS.owedPctOfChargesBad}% action (per site when charges are unknown). Thresholds are proposed.</span>
-        </p>
-        <p className="muted mt-2 text-xs">Occupied means a current tenant in Rent Manager. Amounts owed come from Rent Manager when connected, otherwise from uploads. Collections come only from uploaded packets for now. Budget and renewals are not live yet and are never estimated.</p>
-      </>
-    );
-  }
+  if (user.live) return <LiveHome user={user} />;
   const props = dal.listProperties(user);
   const score = dal.pmScorecards(user, getStore());
   const renewals = dal.propertyRenewals(user);

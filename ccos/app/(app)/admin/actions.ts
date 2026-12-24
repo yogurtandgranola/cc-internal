@@ -12,6 +12,7 @@ import { DEALS } from "@/lib/fixtures";
 async function actor() {
   const u = await getCurrentUser();
   if (!u) throw new HttpError(401, "Not signed in");
+  if(u.live)throw new HttpError(403,"Demo action unavailable");
   return u;
 }
 
