@@ -9,6 +9,8 @@ import { liveProperties } from "@/lib/dal/live-ops";
 import { rentManagerConfigured } from "@/lib/connectors/rentmanager-live";
 import { can } from "@/lib/authz";
 import { RefreshButton } from "./refresh";
+import { scorecardAccess } from "@/lib/dal/scorecard-live";
+import { previewEnabled, previewAllowed } from "@/lib/dal/scorecard-preview";
 import { collectionsTone, occupancyTone, owedTone, THRESHOLDS } from "@/lib/live-status";
 
 export default async function OperationsPage() {
@@ -19,7 +21,7 @@ export default async function OperationsPage() {
     return (
       <>
         <Crumbs items={[{ label: "Home", href: "/" }, { label: "Operations" }]} />
-        <PageHeader title="Operations" sub="Occupancy from Rent Manager (live) or from uploaded weekly packets. Only the properties you have access to are shown." />
+        <PageHeader title="Operations" sub="Occupancy from Rent Manager (live) or from uploaded weekly packets. Only the properties you have access to are shown." actions={scorecardAccess(user)?<Link className="btn btn-primary" href="/operations/scorecard">Operations scorecard</Link>:undefined} />
         {!connected ? <p className="card mb-4 p-3" role="status">Rent Manager is not connected yet. The owner adds the Rent Manager login in Vercel, then numbers appear here after the next refresh.</p> : null}
         {connected && can(user, "upload_data") ? <RefreshButton /> : null}
         <div className="card overflow-x-auto">
@@ -54,7 +56,7 @@ export default async function OperationsPage() {
   return (
     <>
       <Crumbs items={[{ label: "Home", href: "/" }, { label: "Operations" }]} />
-      <PageHeader title="Operations" sub="Portfolio grid, property manager scorecard, and renewals. Rent Manager is not connected, so demo figures are synthetic." />
+      <PageHeader title="Operations" sub="Portfolio grid, property manager scorecard, and renewals. Rent Manager is not connected, so demo figures are synthetic." actions={previewEnabled() && previewAllowed(user) ? <Link href="/operations/scorecard-preview" className="btn btn-primary">Weekly scorecard preview</Link> : undefined} />
       <div className="card overflow-x-auto">
         <table className="t" data-testid="property-table">
           <thead><tr><th>Property</th><th>Occupancy</th><th>Collections</th><th>TTM NOI</th><th>vs plan</th><th>Trend</th><th>Freshness</th></tr></thead>

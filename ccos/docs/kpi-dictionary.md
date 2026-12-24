@@ -20,3 +20,16 @@ All other scorecard thresholds (occupancy, net move-ins, past due, work-order ag
 
 ## Freshness
 A property is marked stale when its latest metric is more than 40 days old. Metrics show source name, period, and as-of date. A source with no data shows `Not connected`.
+
+## Isolated weekly scorecard proposal (synthetic preview only)
+Five measures are implemented as pure KPI functions and scoped demo DAL results:
+- Rolling three closed calendar months NOI to approved same-period budget, weighted by actual and budget totals. Missing closed month, unavailable target or non-positive total target makes the property's metric unavailable.
+- Net paying households: verified distinct income-producing household count at the weekly cutoff less the immediately previous cutoff. Registered occupancy remains a separate context metric. No proxy or stale value.
+- Current period collections: allocated current charges paid / net charges due, both at the exact cutoff; prior-period recoveries excluded. Coverage is disclosed and values over 100% warn. MTD cutoffs aren't percentage changes across billing days.
+- 30-day cash headroom: unrestricted cash less verified 30-day obligations. Reserve floor not approved. Negative cash headroom is an exception.
+- Paying infill placements: new paying households from infill vs same-week approved target. Actual count shown with target and known placement cost. Actual/target are never mixed with missing observations.
+
+Each source metric carries source-native object and property IDs, a precise period/as-of/received date, unit and value. Source-ID crosswalk must be confirmed and unique; identical replay is idempotent, conflicting replays go to review, later periods append. Aggregates use complete input pairs, disclose property coverage, and cannot be read as whole-portfolio totals when partial. These calculations use wholly fictional fixture histories. Actual targets/metric policy need approval at the Jan 5 workshop.
+
+## Live operations scorecard
+The native /operations/scorecard page is available to active owner and operations-manager roles, with the existing property financial access checks. Daily Rent Manager observations are appended, never reconstructed. Registered units and current tenants are not verified physical or paying occupancy. Cash collections use positive current-month Rent Charge, Lot Rent and Park Owned Home Monthly Rent charges, cash allocations linked to unreversed payments only; sales/RTO and prior-month charges are excluded. The numerator and denominator are displayed and unavailable on incomplete evidence. Fully cash-paid billed units are distinct units, not a household churn proxy; weekly change is only comparable within one billing month. Third-party packet totals are reported separately from cash collections, and conflicting denominators are withheld. NOI, cash headroom and infill require matched, sourced, closed/approved observations. No manual entry is required or fabricated; incomplete metrics stay unavailable. Exact report cutoffs and partial portfolio coverage are shown.

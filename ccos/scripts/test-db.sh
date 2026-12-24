@@ -18,6 +18,8 @@ psqlf() { run "$PGBIN/psql -h $WORK -p $PORT -U postgres -d postgres -v ON_ERROR
 psqlf "$ROOT/tests/db/shim.sql"
 psqlf "$ROOT/supabase/migrations/0001_schema.sql"
 psqlf "$ROOT/supabase/migrations/0002_rls.sql"
+psqlf "$ROOT/supabase/migrations/0004_uploads.sql"
+psqlf "$ROOT/supabase/migrations/0005_scorecard.sql"
 psqlf "$ROOT/supabase/seed_roles.sql"
 psqlf "$ROOT/tests/db/fixture.sql"
 psqlf "$ROOT/tests/db/rls.test.sql" 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //" | grep -v "^$"

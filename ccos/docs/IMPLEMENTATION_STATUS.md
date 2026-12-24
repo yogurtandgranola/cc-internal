@@ -49,3 +49,9 @@ Legend: done and tested, built but untested, blocked, not started, pending appro
 - Real credentials for Asana, Rent Manager, and AI providers
 - Inviting real coworkers
 - Any scheduled job with production access
+
+## 2026-12-23 isolated scorecard prototype (not deployed)
+New local-only route /operations/scorecard-preview, available to owner/ops manager demo accounts only with CCOS_SCORECARD_PREVIEW=1, development mode, and no hosted environment or known live credentials. Uses synthetic append-only observations, property ID crosswalk, validation and review, per-metric evidence, 13 weekly cutoffs, coverage and exceptions. No production DB/schema or external integrations changed. Production release requires isolated real staging database, authenticated data verification, scoped integrations, reviewed migrations and explicit approval.
+
+### Native scorecard release
+Added the private operations scorecard, immutable aggregate observations and RLS, exact-month cash allocation collection calculation, history and coverage, source-qualified third-party import and closed-accounting/approved-plan evidence ingestion. Unverified inputs remain unavailable. No demonstration figures on the live route. Production acceptance requires a successful deployment, authorized import, replay, and first Rent Manager refresh.

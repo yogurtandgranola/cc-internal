@@ -38,3 +38,9 @@ Owner and operations manager see "Upload data". Drop in the weekly packet PDF, c
 Reads occupied and total sites, charged and paid so far this month, amount owed, move-ins and move-outs per property.
 Built for properties that are not in the live Rent Manager login (Emporia, Parktown, Spring Brook). Only totals are kept. No tenant names are stored.
 Saved rows are labelled "Uploaded Rent Manager weekly packet" with the report date, and every upload is recorded in the audit log.
+
+## Scorecard preview
+Local-only, synthetic observations. No API connection, cron, real data, or database persistence. The proposed future adapters remain read-only. Real Rent Manager reporting, 3PM packets, Asana, accounting, bank and plan source mappings must be reconciled and approved before connecting production. No production changes.
+
+### Automated scorecard
+Daily Vercel Rent Manager refresh also records immutable scorecard snapshots. The server-only production SCORECARD_IMPORT_TOKEN authorizes POST /api/sync/scorecard for validated aggregate third-party packets and matched evidence. Schema: lib/scorecard-import.ts. A restricted aggregate client may request an initial read-only Rent Manager refresh; never expose credentials, tenant data or original financial reports. Report date, received timestamp, property ID and source reference are mandatory. Replays are idempotent and conflicts are surfaced. No preview imports.

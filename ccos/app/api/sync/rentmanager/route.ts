@@ -8,5 +8,5 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   if (!rentManagerConfigured()) return NextResponse.json({ error: "Rent Manager is not configured" }, { status: 503 });
   try { return NextResponse.json(await syncOccupancy(defaultDb())); }
-  catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
+  catch { return NextResponse.json({ error: "Rent Manager refresh failed; check source status" }, { status: 502 }); }
 }

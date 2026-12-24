@@ -34,6 +34,26 @@ end $$;
 
 grant execute on all functions in schema t to anon, authenticated;
 
+-- Scorecard rows use synthetic fixture sources and cannot be changed by dashboard users.
+insert into public.scorecard_snapshots(property_id,source,report_date,month,registered_occupied,registered_units)
+values ('p-cedar','rm_live','2026-12-01','2026-12-01',10,20),('p-river','rm_live','2026-12-01','2026-12-01',8,10);
+begin;
+select t.as_user('00000000-0000-0000-0000-000000000002');
+select t.expect('ops scorecard all permitted properties',(select count(*) from scorecard_snapshots),2);
+select t.expect_denied('ops cannot rewrite scorecard snapshots',$$update public.scorecard_snapshots set registered_occupied=3$$);
+rollback;
+begin;
+select t.as_user('00000000-0000-0000-0000-000000000004');
+select t.expect('external PM only own property snapshot',(select count(*) from scorecard_snapshots),1);
+rollback;
+begin;
+select t.as_user('00000000-0000-0000-0000-000000000003');
+select t.expect('IR no scorecard snapshots',(select count(*) from scorecard_snapshots),0);
+rollback;
+begin;
+set local role anon;
+select t.expect_denied('anon no scorecard snapshots','select count(*) from public.scorecard_snapshots');
+rollback;
 -- 0. structural guarantees
 do $$
 declare missing text;

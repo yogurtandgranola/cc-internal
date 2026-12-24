@@ -3,17 +3,22 @@
 // Create a Rent Manager user with read-only rights for this. Never paste its password in chat.
 import { SEED_PROPERTIES } from "../seed-properties";
 import type { Db } from "../live-auth";
+import { nyDate, rentCashByProperty, type RentCharge, type PaymentEvidence, type RentResult } from "../scorecard-live-metrics";
+import { appendSnapshot } from "../dal/scorecard-live-write";
 
 type Env = Record<string, string | undefined>;
-export type RmProperty = { pmId: number; name: string; units: number; occupied: number; owed: number | null };
+export type RmProperty = { pmId: number; name: string; units: number; occupied: number; owed: number | null; rent?: RentResult };
 
 export const rentManagerConfigured = (e: Env = process.env) =>
   Boolean(e.RENTMANAGER_BASE_URL && e.RENTMANAGER_USERNAME && e.RENTMANAGER_PASSWORD && e.RENTMANAGER_LOCATION_ID);
 
+const RM_IDS: Record<number,string> = {7:"1920-mhc",12:"caddo-valley-rv",13:"deerfield-mhc",10:"fortescue-park",11:"lincoln-park",4:"redwood-court-mhc",3:"shady-acres-mhc",14:"springhill-mhc",6:"sunflower-estates"};
+export const propertyForRmId=(id:number)=>RM_IDS[id]??null;
 const norm = (s: string) => s.toLowerCase().replace(/,|\bllc\b|\bh\b|\bmh\/rv\b|\bmhc\b|\bmhp\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 export function matchProperty(rmName: string): string | null {
   const n = norm(rmName);
-  const hit = SEED_PROPERTIES.find((p) => norm(p.name) === n) ?? SEED_PROPERTIES.find((p) => norm(p.name).startsWith(n) || n.startsWith(norm(p.name)));
+  const hit = SEED_PROPERTIES.find((p) => norm(p.name) === n);
+  if(n==="lincoln park")return "lincoln-park";
   return n && hit ? hit.id : null;
 }
 
@@ -34,10 +39,11 @@ async function getAll<T>(f: typeof fetch, e: Env, tok: string, path: string, que
     const res = await f(`${e.RENTMANAGER_BASE_URL}/${path}?${query}&pagesize=1000&pagenumber=${page}`, { headers: { "X-RM12Api-ApiToken": tok }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`Rent Manager ${path} failed (${res.status})`);
     const rows = (await res.json()) as T[];
+    if(!Array.isArray(rows))throw new Error("Rent Manager did not return an array");
     out.push(...rows);
-    if (rows.length < 1000) break;
+    if (rows.length < 1000) return out;
   }
-  return out;
+  throw new Error("Rent Manager pagination limit exceeded");
 }
 
 type OpenCharge = { AccountID: number; Amount: number; AmountAllocated: number; TransactionDate?: string };
@@ -76,24 +82,32 @@ export async function fetchOccupancy(f: typeof fetch = fetch, e: Env = process.e
     const open = "filters=IsFullyAllocated,eq,false";
     const charges = await getAll<OpenCharge>(f, e, tok, "Charges", `fields=AccountID,Amount,AmountAllocated,TransactionDate&${open}`);
     const payments = await getAll<OpenPayment>(f, e, tok, "Payments", `fields=AccountID,Amount,AmountAllocated,ReversalDate&${open}`);
-    owed = owedByProperty(tenants, charges, payments, now.toISOString().slice(0, 10));
+    owed = owedByProperty(tenants, charges, payments, nyDate(now));
   } catch { owed = null; }
+  let rent: Map<number,RentResult> | null=null;
+  try {
+    const day=nyDate(now), month=day.slice(0,7)+"-01";
+    const rentCharges=await getAll<RentCharge>(f,e,tok,"Charges",`fields=ChargeID,AccountID,PropertyID,UnitID,ChargeTypeID,Amount,TransactionDate,Allocations&embed=Allocations&filters=TransactionDate,ge,${month};TransactionDate,le,${day}`);
+    const payments=await getAll<PaymentEvidence>(f,e,tok,"Payments","fields=PaymentID,TransactionDate,ReversalDate");
+    rent=new Map(props.map(p=>[p.PropertyID,rentCashByProperty(p.PropertyID,rentCharges,payments,tenants,day)]));
+  } catch { /* Occupancy still succeeds; cash metric remains unavailable if source detail is inaccessible. */ }
   return props.filter((p) => p.IsActive).map((p) => ({
     pmId: p.PropertyID, name: p.Name,
     units: units.filter((u) => u.PropertyID === p.PropertyID).length,
     occupied: tenants.filter((t) => t.PropertyID === p.PropertyID).length,
     owed: owed ? Math.round((owed.get(p.PropertyID) ?? 0) * 100) / 100 : null,
+    rent: rent?.get(p.PropertyID),
   })).filter((p) => p.units > 0);
 }
 
-// Writes this month's occupancy and amount owed per matched property. Collections are not synced yet.
+// Retain the existing monthly view and append the source-verified daily aggregate scorecard.
 export async function syncOccupancy(db: Db, f: typeof fetch = fetch, e: Env = process.env, now = new Date()) {
   const rows = await fetchOccupancy(f, e, now);
-  const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+  const date=nyDate(now); const month=date.slice(0,7)+"-01";
   const known = new Set((await db.query<{ id: string }>("select id from public.properties")).map((r) => r.id));
   let saved = 0; const unmatched: string[] = [];
   for (const r of rows) {
-    const id = matchProperty(r.name);
+    const id = propertyForRmId(r.pmId);
     if (!id || !known.has(id)) { unmatched.push(r.name); continue; }
     await db.query(
       `insert into public.property_period_metrics (property_id, month, occupied_sites, rentable_sites, delinquent_balance, source, as_of)
@@ -101,6 +115,9 @@ export async function syncOccupancy(db: Db, f: typeof fetch = fetch, e: Env = pr
        on conflict (property_id, month) do update set occupied_sites = excluded.occupied_sites, rentable_sites = excluded.rentable_sites,
          delinquent_balance = coalesce(excluded.delinquent_balance, public.property_period_metrics.delinquent_balance), source = excluded.source, as_of = excluded.as_of`,
       [id, month, Math.min(r.occupied, r.units), r.units, r.owed, now.toISOString()]);
+    await appendSnapshot(db,{propertyId:id,source:"rm_live",date,month,received:now.toISOString(),
+      occupied:r.occupied<=r.units?r.occupied:null,units:r.units,owed:r.owed, rentDue:r.rent?.due,rentCash:r.rent?.cash,
+      paidUnits:r.rent?.paidUnits!=null&&r.rent.paidUnits<=r.occupied?r.rent.paidUnits:null});
     saved++;
   }
   return { saved, unmatched };
