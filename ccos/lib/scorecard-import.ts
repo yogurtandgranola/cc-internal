@@ -1,14 +1,14 @@
 import {z} from "zod";
 import {timingSafeEqual} from "node:crypto";
 import {nyDate} from "./scorecard-live-metrics";
-import {SEED_PROPERTIES} from "./seed-properties";
+import {propertyId,packetAllowed,privateCatalog} from "./scorecard-registry";
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(d=>{try{return new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;}catch{return false;}});
 const timestamp=z.iso.datetime({offset:true});
 const sourceRef=z.string().regex(/^(gmail|drive|notion|meow|rm|asana):[a-zA-Z0-9._/-]{3,200}$/);
 const money=z.number().finite().min(0).max(9999999999);
 const count=z.number().int().min(0).max(100000);
-const prop=z.string().refine(p=>SEED_PROPERTIES.some(x=>x.id===p));
-export const packetSchema=z.object({propertyId:z.enum(["emporia","parktown","spring-brook"]),reportDate:date,month:date,receivedAt:timestamp,sourceRef:sourceRef.refine(s=>s.startsWith("gmail:")||s.startsWith("drive:")),occupied:count.nullable(),units:count.positive().nullable(),reportedDue:money.nullable(),reportedPaid:money.nullable(),owed:money.nullable(),moveIns:count.nullable(),moveOuts:count.nullable(),qualityNote:z.enum(["count_conflict","denominator_unverified","source_totals_only"])}).strict().superRefine((p,ctx)=>{
+const prop=propertyId;
+export const packetSchema=z.object({propertyId:prop,reportDate:date,month:date,receivedAt:timestamp,sourceRef:sourceRef.refine(s=>s.startsWith("gmail:")||s.startsWith("drive:")),occupied:count.nullable(),units:count.positive().nullable(),reportedDue:money.nullable(),reportedPaid:money.nullable(),owed:money.nullable(),moveIns:count.nullable(),moveOuts:count.nullable(),qualityNote:z.enum(["count_conflict","denominator_unverified","source_totals_only"])}).strict().superRefine((p,ctx)=>{
  if(p.month!==p.reportDate.slice(0,7)+"-01"||p.occupied!=null&&p.units!=null&&p.occupied>p.units)ctx.addIssue({code:"custom",message:"Invalid report month or count"});
  if(p.qualityNote!=="source_totals_only"&&(p.occupied!==null||p.units!==null))ctx.addIssue({code:"custom",message:"Disputed counts must be null"});
 });
@@ -24,7 +24,7 @@ export const evidenceSchema=z.object({propertyId:prop,metric,period:date,asOf:da
  if(r.period>r.asOf&&r.metric!=="noi_budget")ctx.addIssue({code:"custom",message:"Period is after observation date"});
  if(r.metric==="noi_budget"&&r.sourceKind!=="approved_plan")ctx.addIssue({code:"custom",message:"Budget approval required"});
 });
-export const importSchema=z.object({packets:z.array(packetSchema).max(30).default([]),evidence:z.array(evidenceSchema).max(300).default([]),refreshRentManager:z.boolean().default(false)}).strict();
+export const importSchema=z.object({packets:z.array(packetSchema).max(30).default([]),evidence:z.array(evidenceSchema).max(300).default([]),refreshRentManager:z.boolean().default(false),registerProperties:z.boolean().default(false)}).strict();
 export type ScorecardImport=z.infer<typeof importSchema>;
 export function authorizedImport(header:string|null,secret:string|undefined):boolean{
  if(!secret||secret.length<32||!header?.startsWith("Bearer "))return false;
@@ -32,6 +32,7 @@ export function authorizedImport(header:string|null,secret:string|undefined):boo
 }
 export function validImportDates(input:ScorecardImport,now=new Date()):boolean{
  const today=nyDate(now);
- return input.packets.every(r=>r.reportDate<=today&&r.reportDate<=nyDate(new Date(r.receivedAt))&&new Date(r.receivedAt)<=now)&&
+ const catalog=privateCatalog(undefined,today);
+ return input.packets.every(r=>packetAllowed(r.propertyId,r.reportDate,catalog)&&r.reportDate<=today&&r.reportDate<=nyDate(new Date(r.receivedAt))&&new Date(r.receivedAt)<=now)&&
  input.evidence.every(r=>r.asOf<=today&&r.asOf<=nyDate(new Date(r.receivedAt))&&new Date(r.receivedAt)<=now);
 }

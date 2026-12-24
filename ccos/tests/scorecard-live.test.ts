@@ -52,6 +52,32 @@ it("rejects missing credentials, unsafe input, unknown properties and disputed o
  const a=importSchema.parse({packets:[{...p,occupied:null,units:null}]});
  expect(validImportDates(a,new Date("2026-12-23T12:00:00Z"))).toBe(true);
  expect(validImportDates(a,new Date("2026-12-20T12:00:00Z"))).toBe(false);
- expect(importSchema.safeParse({packets:[{...p,propertyId:"unknown",occupied:null,units:null}]}).success).toBe(false);
+ expect(validImportDates(importSchema.parse({packets:[{...p,propertyId:"unknown",occupied:null,units:null}]}),new Date("2026-12-23T12:00:00Z"))).toBe(false);
  expect(importSchema.safeParse({evidence:[{propertyId:"emporia",metric:"noi_actual",period:"2026-12-01",asOf:"2026-12-21",receivedAt:"2026-12-22T12:00:00Z",sourceKind:"closed_accounting",sourceRef:"gmail:example",value:100}]}).success).toBe(false);
+});
+
+import {privateCatalog,packetAllowed,registerCatalog} from "@/lib/scorecard-registry";
+it("allows only configured operating properties, not onboarding or pre-control packets",()=>{
+ const sample=(id:string,stage:"operating"|"onboarding")=>({id,name:id,city:"Test City",state:"PA",stage,provider:"third_party",verifiedSince:"2026-12-04",sourceRef:"gmail:fixture123",manual:"https://app.notion.com/p/"+"a".repeat(32)});
+ const catalog=privateCatalog(JSON.stringify([sample("test-park","operating"),sample("pending-park","onboarding")]),"2026-12-24");
+ expect(packetAllowed("test-park","2026-12-04",catalog)).toBe(true);
+ expect(packetAllowed("test-park","2026-12-03",catalog)).toBe(false);
+ expect(packetAllowed("pending-park","2026-12-24",catalog)).toBe(false);
+ expect(packetAllowed("unknown","2026-12-24",catalog)).toBe(false);
+ expect(()=>privateCatalog(JSON.stringify([sample("test-park","operating"),sample("test-park","operating")]),"2026-12-24")).toThrow();
+});
+it("registers only operating properties, idempotently, and refuses changed identities",async()=>{
+ const sample=(id:string,stage:"operating"|"onboarding")=>({id,name:id,city:"Test City",state:"PA",stage,provider:"third_party",verifiedSince:"2026-12-04",sourceRef:"gmail:fixture123",manual:"https://app.notion.com/p/"+"a".repeat(32)});
+ const catalog=privateCatalog(JSON.stringify([sample("test-park","operating"),sample("pending-park","onboarding")]),"2026-12-24");
+ const rows:Record<string,unknown>[]=[];
+ const q=async(sql:string,params:unknown[]=[])=>{
+  if(sql.includes("from public.organizations"))return [{id:"org"}];
+  if(sql.startsWith("select id,org_id"))return rows.filter(x=>x.id===params[0]||x.name===params[1]);
+  if(sql.startsWith("insert into public.properties"))rows.push({id:params[0],org_id:params[1],name:params[2],city:params[3],state:params[4],status:"owned"});
+  return [];
+ };
+ expect(await registerCatalog(q as never,catalog)).toEqual({registered:1,registryUnchanged:0});
+ expect(await registerCatalog(q as never,catalog)).toEqual({registered:0,registryUnchanged:1});
+ expect(rows).toHaveLength(1);
+ await expect(registerCatalog(q as never,[{...catalog[0]!,name:"Changed label"}])).rejects.toThrow("Catalog identity conflict");
 });
