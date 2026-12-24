@@ -1,6 +1,7 @@
 import { can,type SessionUser } from "../authz";
 import type {Db} from "../live-auth";
 import {currentPeriodCollections,physicalOccupancy,payingHouseholdChange,rollingNoiToBudget,unrestrictedCashHeadroom,payingInfill} from "../kpi";
+import {privateCatalog} from "../scorecard-registry";
 import {nyDate} from "../scorecard-live-metrics";
 export const scorecardAccess=(u:SessionUser)=>u.live===true&&!u.mustChangePassword&&u.active&&u.grants.some(g=>(g.role==="owner_admin"&&g.scopeType==="org")||(g.role==="ops_manager"&&g.scopeType==="department"&&g.scopeId==="operations"));
 type Property={id:string;name:string;department:"operations";entity_id:string|null};
@@ -58,7 +59,7 @@ function summarize(rows:ReturnType<typeof atDate>[]){
 }
 export async function getLiveScorecard(u:SessionUser,db:Db,date?:string,property?:string,now=new Date()){
  if(!scorecardAccess(u))return null;
- const all=(await db.query<Property>("select id,name,department,entity_id from public.properties order by name"))
+ const all=(await db.query<Property>("select id,name,department,entity_id from public.properties where status='owned' order by name"))
  .filter(p=>can(u,"view_property_financials",{type:"property",id:p.id,propertyId:p.id,department:p.department,entityId:p.entity_id??undefined}));
  if(property&&property!=="all"&&!all.some(p=>p.id===property))return null;
  const selected=property&&property!=="all"?all.filter(p=>p.id===property):all;
@@ -69,7 +70,15 @@ export async function getLiveScorecard(u:SessionUser,db:Db,date?:string,property
  const cutoff=date??today;if(date&&date!==today&&!dates.includes(date))return null;
  // Weekly series chooses the last actually captured observation date in each rolling seven-day bucket.
  // No invented dates or carry-forward into aggregate cohorts; compare collection snapshots at equivalent dates.
- const history=[];for(let i=0;i<13;i++){const end=day(cutoff,-7*i),start=day(end,-6);const observed=dates.find(d=>d<=end&&d>=start);if(observed)history.push({date:observed,...summarize(selected.map(p=>atDate(data,p,observed,evidence)))});}
+ const history=[];for(let i=0;i<26;i++){const end=day(cutoff,-7*i),start=day(end,-6);const observed=dates.find(d=>d<=end&&d>=start);if(observed)history.push({date:observed,...summarize(selected.map(p=>atDate(data,p,observed,evidence)))});}
  const rows=selected.map(p=>atDate(data,p,cutoff,evidence));
- return {all,rows,cutoff,today,dates:[...new Set([today,...dates])],history,summary:summarize(rows),registeredCount:all.length};
+ const monthHistory=Array.from({length:12},(_,i)=>{
+ const d=new Date(cutoff+"T00:00:00Z"),period=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-i-1,1)).toISOString().slice(0,10);
+ const actual=selected.flatMap(p=>{const e=evidenceAt(evidence,p.id,"noi_actual",period,cutoff);return e?[{name:p.name,value:Number(e.value),ref:e.source_ref}]:[];});
+ const matched=selected.flatMap(p=>{const a=evidenceAt(evidence,p.id,"noi_actual",period,cutoff),b=evidenceAt(evidence,p.id,"noi_budget",period,cutoff);return a&&b?[{actual:Number(a.value),budget:Number(b.value)}]:[];});
+ return {period,actual:actual.length?sum(actual.map(a=>a.value)):null,covered:actual.length,actualSources:actual,matched:matched.length,budget:matched.length?sum(matched.map(a=>a.budget)):null,matchedActual:matched.length?sum(matched.map(a=>a.actual)):null};
+ });
+ const recorded=property&&property!=="all"?data.filter(x=>x.report_date<=cutoff&&nyDate(new Date(x.received_at))<=cutoff).sort((a,b)=>b.report_date.localeCompare(a.report_date)||sourceRank(b.source)-sourceRank(a.source)).slice(0,180):[];
+ const onboarding=property&&property!=="all"?[]:privateCatalog(undefined,today).filter(p=>p.stage==="onboarding").map(p=>({id:p.id,name:p.name,verifiedSince:p.verifiedSince,manual:p.manual}));
+ return {all,rows,cutoff,today,monthHistory,recorded,onboarding,dates:[...new Set([today,...dates])],history,summary:summarize(rows),registeredCount:all.length};
 }

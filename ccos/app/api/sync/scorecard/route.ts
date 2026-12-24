@@ -3,6 +3,7 @@ import {defaultDb} from "@/lib/live-auth";
 import {authorizedImport,importSchema,validImportDates} from "@/lib/scorecard-import";
 import {appendSnapshot} from "@/lib/dal/scorecard-live-write";
 import {rentManagerConfigured,syncOccupancy} from "@/lib/connectors/rentmanager-live";
+import {privateCatalog,registerCatalog} from "@/lib/scorecard-registry";
 import {nyDate} from "@/lib/scorecard-live-metrics";
 export const maxDuration=60;
 export const dynamic="force-dynamic";
@@ -17,9 +18,17 @@ export async function POST(req:Request){
   while(true){const x=await reader.read();if(x.done)break;length+=x.value.byteLength;if(length>131072){await reader.cancel();return NextResponse.json({error:"Body too large"},{status:413});}chunks.push(x.value);}
   const parsed=importSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
   if(!parsed.success||!validImportDates(parsed.data))return NextResponse.json({error:"Invalid source record or date"},{status:400});
-  const {packets,evidence,refreshRentManager}=parsed.data,db=defaultDb();
-  const existing=new Set((await db.query<{id:string}>("select id from public.properties")).map(p=>p.id));
-  if([...packets,...evidence].some(p=>!existing.has(p.propertyId)))return NextResponse.json({error:"Unmapped property"},{status:400});
+  const {packets,evidence,refreshRentManager,registerProperties}=parsed.data,db=defaultDb();
+  const catalog=privateCatalog();
+  // Registration and ingestion are different requests to avoid partial catalog writes.
+  if(registerProperties){
+   if(packets.length||evidence.length||refreshRentManager)return NextResponse.json({error:"Register separately"},{status:400});
+   return NextResponse.json(await db.tx(q=>registerCatalog(q,catalog)));
+  }
+  const existing=new Set((await db.query<{id:string}>("select id from public.properties where status='owned'")).map(p=>p.id));
+  if([...packets,...evidence].some(p=>!existing.has(p.propertyId)||catalog.some(c=>c.id===p.propertyId&&c.stage!=="operating")))return NextResponse.json({error:"Unmapped property"},{status:400});
+  // A newly controlled property's first full accounting month must start after verified control.
+  if(evidence.some(e=>catalog.some(p=>p.id===e.propertyId&&(e.asOf<p.verifiedSince||e.metric==="noi_actual"&&e.period<p.verifiedSince))))return NextResponse.json({error:"Pre-control evidence"},{status:400});
   const result=await db.tx(async q=>{
     let inserted=0,unchanged=0,conflicts=0;
     for(const p of packets){
@@ -48,4 +57,18 @@ export async function POST(req:Request){
   }
   return NextResponse.json(result,{status:result.conflicts?409:200});
  }catch{return NextResponse.json({error:"Import failed validation or persistence"},{status:400});}
+}
+
+// Restricted health/readback: dates and coverage only, no underlying money/resident data.
+export async function GET(req:Request){
+ if(process.env.VERCEL_ENV!=="production"||!authorizedImport(req.headers.get("authorization"),process.env.SCORECARD_IMPORT_TOKEN))return NextResponse.json({error:"Not allowed"},{status:401});
+ try{
+  const db=defaultDb();
+  const [properties,snapshots,evidence]=await Promise.all([
+   db.query<{id:string}>("select id from public.properties where status='owned' order by id"),
+   db.query("select property_id,source,count(*)::int as records,min(report_date)::text as first,max(report_date)::text as last from public.scorecard_snapshots group by property_id,source order by property_id,source"),
+   db.query("select property_id,metric,count(distinct period)::int as periods,min(period)::text as first,max(period)::text as last from public.scorecard_evidence group by property_id,metric order by property_id,metric")
+  ]);
+  return NextResponse.json({properties:properties.map(p=>p.id),onboarding:privateCatalog().filter(p=>p.stage==="onboarding").map(p=>p.id),snapshots,evidence},{headers:{"Cache-Control":"no-store"}});
+ }catch{return NextResponse.json({error:"Coverage unavailable"},{status:503});}
 }
