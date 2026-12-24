@@ -56,13 +56,16 @@ it("rejects missing credentials, unsafe input, unknown properties and disputed o
  expect(importSchema.safeParse({evidence:[{propertyId:"emporia",metric:"noi_actual",period:"2026-12-01",asOf:"2026-12-21",receivedAt:"2026-12-22T12:00:00Z",sourceKind:"closed_accounting",sourceRef:"gmail:example",value:100}]}).success).toBe(false);
 });
 
-import {privateCatalog,packetAllowed,registerCatalog} from "@/lib/scorecard-registry";
+import {privateCatalog,packetAllowed,registerCatalog,controlledAt} from "@/lib/scorecard-registry";
 it("allows only configured operating properties, not onboarding or pre-control packets",()=>{
  const sample=(id:string,stage:"operating"|"onboarding")=>({id,name:id,city:"Test City",state:"PA",stage,provider:"third_party",verifiedSince:"2026-12-04",sourceRef:"gmail:fixture123",manual:"https://app.notion.com/p/"+"a".repeat(32)});
  const catalog=privateCatalog(JSON.stringify([sample("test-park","operating"),sample("pending-park","onboarding")]),"2026-12-24");
  expect(packetAllowed("test-park","2026-12-04",catalog)).toBe(true);
  expect(packetAllowed("test-park","2026-12-03",catalog)).toBe(false);
  expect(packetAllowed("pending-park","2026-12-24",catalog)).toBe(false);
+ expect(controlledAt("test-park","2026-12-03",catalog)).toBe(false);
+ expect(controlledAt("test-park","2026-12-04",catalog)).toBe(true);
+ expect(packetAllowed("test-park","2026-12-24",[{...catalog[0]!,provider:"native"}])).toBe(false);
  expect(packetAllowed("unknown","2026-12-24",catalog)).toBe(false);
  expect(()=>privateCatalog(JSON.stringify([sample("test-park","operating"),sample("test-park","operating")]),"2026-12-24")).toThrow();
 });
