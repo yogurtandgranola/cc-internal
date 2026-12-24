@@ -98,3 +98,28 @@ export function collectionsGrade(pct: number | null): "pass" | "watch" | "red" |
   if (pct < 90) return "red";
   return "watch";
 }
+
+// Scorecard prototype math. Inputs must already be matched by entity, date and source.
+export function rollingNoiToBudget(actual: number | null, budget: number | null): Kpi {
+  const formula = "sum of three closed months' NOI / sum of same months' approved NOI budget";
+  if (!num(actual) || !num(budget) || budget <= 0) return unavailable("noi_to_budget", "%", formula, "Closed actuals or positive approved budget unavailable");
+  return { key: "noi_to_budget", value: actual / budget * 100, unit: "%", formula, status: "ok" };
+}
+export function payingHouseholdChange(end: number | null, start: number | null): Kpi {
+  const formula = "distinct income-producing occupied households at cutoff minus prior cutoff";
+  if (!num(end) || !num(start) || !Number.isInteger(end) || !Number.isInteger(start) || end < 0 || start < 0)
+    return unavailable("paying_household_change", "count", formula, "Comparable paying-household counts unavailable");
+  return { key: "paying_household_change", value: end - start, unit: "count", formula, status: "ok" };
+}
+export function unrestrictedCashHeadroom(cash: number | null, obligations: number | null): Kpi {
+  const formula = "verified unrestricted cash minus next 30 days of committed obligations";
+  if (!num(cash) || !num(obligations) || cash < 0 || obligations < 0)
+    return unavailable("cash_headroom", "$", formula, "Verified cash or upcoming obligations unavailable");
+  return { key: "cash_headroom", value: cash - obligations, unit: "$", formula, status: "ok" };
+}
+export function payingInfill(placements: number | null, target: number | null): Kpi {
+  const formula = "new infill households achieving paying occupancy / approved placement target for week";
+  if (!num(placements) || !num(target) || !Number.isInteger(placements) || !Number.isInteger(target) || placements < 0 || target < 0)
+    return unavailable("paying_infill", "count", formula, "Verified paying placements or approved weekly target unavailable");
+  return { key: "paying_infill", value: placements, unit: "count", formula, status: "ok", note: `${placements} of ${target} planned` };
+}
