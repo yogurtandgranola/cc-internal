@@ -50,18 +50,22 @@ function shapeProperty(u: SessionUser, p: Property): PropertyDto {
 }
 
 export function listProperties(u: SessionUser): PropertyDto[] {
+  if (u.live) return [];
   return F.PROPERTIES.filter((p) => basicProp(u, p)).map((p) => shapeProperty(u, p));
 }
 export function getProperty(u: SessionUser, id: string): PropertyDto | null {
+  if (u.live) return null;
   const p = F.PROPERTIES.find((x) => x.id === id);
   return p && basicProp(u, p) ? shapeProperty(u, p) : null;
 }
 export function propertyMilestones(u: SessionUser, id: string) {
+  if (u.live) return [];
   const p = F.PROPERTIES.find((x) => x.id === id);
   if (!p || !can(u, "view_property_financials", propRes(p))) return [];
   return F.MILESTONES.filter((m) => m.propertyId === id).map((m) => ({ ...m, slipDays: m.forecast ? Math.round((Date.parse(m.forecast) - Date.parse(m.baseline)) / 86_400_000) : null }));
 }
 export function propertyRenewals(u: SessionUser, id: string | null = null) {
+  if (u.live) return [];
   return F.RENEWALS.filter((r) => (id ? r.propertyId === id : true)).filter((r) => {
     const p = F.PROPERTIES.find((x) => x.id === r.propertyId);
     return p && can(u, "view_property_financials", propRes(p));
@@ -99,12 +103,14 @@ function shapeDeal(u: SessionUser, d: Deal): DealDto {
   return { ...rest, links, financials: fin ? { askingPrice, loiPrice, noi, askingCap, uwVersion, lender } : null, screening: screen(d) };
 }
 export function listDeals(u: SessionUser, f: { stage?: string; state?: string; q?: string; owner?: string; utility?: string } = {}) {
+  if (u.live) return [];
   const q = f.q?.toLowerCase();
   return F.DEALS.filter((d) => basicDeal(u, d))
     .filter((d) => (!f.stage || d.stage === f.stage) && (!f.state || d.state === f.state) && (!f.owner || d.owner === f.owner) && (!f.utility || d.utility === f.utility) && (!q || d.name.toLowerCase().includes(q)))
     .map((d) => shapeDeal(u, d));
 }
 export function getDeal(u: SessionUser, id: string): DealDto | null {
+  if (u.live) return null;
   const d = F.DEALS.find((x) => x.id === id);
   return d && basicDeal(u, d) ? shapeDeal(u, d) : null;
 }
@@ -113,7 +119,7 @@ export function dealSourceRecords(u: SessionUser, id: string, store: Store) {
   return store.state.sourceRecords.filter((r) => r.internalId === id).map((r) => ({ source: r.source, externalId: r.externalId, name: r.name, url: r.url, asOf: r.asOf, projectGid: r.projectGid }));
 }
 export function pipelineKpi(u: SessionUser, store: Store) {
-  const deals = F.DEALS.filter((d) => can(u, "view_deal_financials", dealRes(d)) && d.decision === "active");
+  const deals = u.live ? [] : F.DEALS.filter((d) => can(u, "view_deal_financials", dealRes(d)) && d.decision === "active");
   const links = store.state.entityLinks;
   const rows = deals.map((d) => ({ id: d.id, canonicalId: d.id, stage: d.stage, basis: d.askingPrice ? ("asking_price" as const) : null, amount: d.askingPrice }));
   // Count of raw source records that collapsed into canonical deals, shown so duplicates are visible.
@@ -123,9 +129,11 @@ export function pipelineKpi(u: SessionUser, store: Store) {
 
 // ---- investors (restricted) ----
 export function listInvestors(u: SessionUser) {
+  if (u.live) return [];
   return F.INVESTORS.filter((i) => can(u, "view_investor_pii", invRes(i))).map((i) => ({ ...i, commitments: F.COMMITMENTS.filter((c) => c.investorId === i.id) }));
 }
 export function irSummary(u: SessionUser) {
+  if (u.live) return null;
   const inv = listInvestors(u);
   if (inv.length === 0 && !can(u, "view_investor_pii", { type: "investor", department: "ir" })) return null;
   return K.irCommitments(inv.flatMap((i) => i.commitments.map((c) => ({ investorId: c.investorId, kind: c.kind, amount: c.amount }))));
@@ -134,6 +142,7 @@ export function irSummary(u: SessionUser) {
 // ---- tasks, exceptions, docs ----
 const taskRes = (t: Task): Resource => ({ type: "task", id: t.id, department: t.department, propertyId: t.propertyId, dealId: t.dealId });
 export function listTasks(u: SessionUser): Task[] {
+  if (u.live) return [];
   return F.TASKS.filter((t) => can(u, "view_company_summary", taskRes(t)) || can(u, "view_property_financials", taskRes(t)) || can(u, "view_deal_financials", taskRes(t)));
 }
 export function myWork(u: SessionUser) {
@@ -143,17 +152,20 @@ export function myWork(u: SessionUser) {
 }
 const excRes = (e: Exception): Resource => ({ type: e.dealId ? "deal" : e.propertyId ? "property" : "org", department: e.department, propertyId: e.propertyId, dealId: e.dealId, id: e.dealId ?? e.propertyId });
 export function listExceptions(u: SessionUser): Exception[] {
+  if (u.live) return [];
   const r = { high: 0, medium: 1, low: 2 } as const;
   return F.EXCEPTIONS.filter((e) => can(u, "view_company_summary", excRes(e)) || can(u, "view_property_financials", excRes(e)) || can(u, "view_deal_financials", excRes(e)) || (e.department === "ir" && can(u, "view_investor_pii", { type: "investor", department: "ir" })))
     .sort((a, b) => r[a.severity] - r[b.severity] || a.targetDate.localeCompare(b.targetDate));
 }
 export function getException(u: SessionUser, id: string) { return listExceptions(u).find((e) => e.id === id) ?? null; }
 export function listDocs(u: SessionUser) {
+  if (u.live) return [];
   return F.DOCS.filter((d) => { const res: Resource = { type: "document", department: d.department, propertyId: d.propertyId }; return can(u, "view_company_summary", res) || can(u, "view_property_financials", res); });
 }
 
 // ---- executive ----
 export function executiveBrief(u: SessionUser, store: Store, scope: "portfolio" | "deals" = "portfolio") {
+  if (u.live) return null;
   if (!can(u, "view_executive")) return null;
   const exceptions = listExceptions(u);
   const props = listProperties(u);
@@ -171,6 +183,7 @@ export function executiveBrief(u: SessionUser, store: Store, scope: "portfolio" 
 // ---- search (filters first, so counts and snippets never leak) ----
 export type SearchHit = { type: string; id: string; title: string; href: string; snippet?: string };
 export function search(u: SessionUser, q: string): SearchHit[] {
+  if (u.live) return [];
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
   const hits: SearchHit[] = [];
@@ -184,6 +197,14 @@ export function search(u: SessionUser, q: string): SearchHit[] {
 
 export function visibleDepartments(u: SessionUser): Department[] {
   const out: Department[] = [];
+  if(u.live){
+    // Source pages check individual record permissions in the live DAL.
+    if(u.grants.some(g=>g.role==="owner_admin"||g.role==="ops_manager"||g.role==="ops_staff"||g.role==="external_pm"||g.scopeType==="property"||g.scopeType==="department"&&g.scopeId==="operations"))out.push("operations");
+    if(u.grants.some(g=>g.role==="owner_admin"||g.scopeType==="department"&&g.scopeId==="acquisitions"||g.scopeType==="deal"))out.push("acquisitions");
+    if(u.grants.some(g=>g.role==="owner_admin"||g.scopeType==="department"&&g.scopeId==="ir"||g.scopeType==="investor"))out.push("ir");
+    if(can(u,"view_executive"))out.push("executive");
+    return out;
+  }
   if (listDeals(u).length) out.push("acquisitions");
   if (listProperties(u).length) out.push("operations");
   if (listInvestors(u).length || can(u, "view_investor_pii", { type: "investor", department: "ir" })) out.push("ir");

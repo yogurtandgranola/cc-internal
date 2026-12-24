@@ -32,7 +32,7 @@ test.describe.serial("real sign-in and People and access", () => {
   test("the owner signs in for the first time and is made owner", async ({ page }) => {
     await signIn(page, OWNER, OWNER_PW);
     await expect(page.getByTestId("whoami")).toContainText("owner_admin");
-    await expect(page.getByRole("heading", { name: "Start here" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Operations scorecard" })).toBeVisible();
     await expect(page.getByRole("link", { name: "People and access" })).toBeVisible();
   });
 
@@ -72,6 +72,7 @@ test.describe.serial("real sign-in and People and access", () => {
     await signIn(page, CHELSEA, temp);
     await expect(page).toHaveURL(/\/account/);
     await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+    expect((await page.request.get("/api/properties")).status()).toBe(403);
     await page.goto("/"); // cannot skip it
     await expect(page).toHaveURL(/\/account/);
     await page.getByLabel("Current password").fill(temp);
@@ -85,6 +86,16 @@ test.describe.serial("real sign-in and People and access", () => {
     await page.getByRole("button", { name: "Change password" }).click();
     await expect(page.getByRole("heading", { name: "Start here" })).toBeVisible();
     await expect(page.getByRole("link", { name: "People and access" })).toHaveCount(0);
+    await expect(page.getByTestId("property-table")).toContainText("Emporia");
+    await expect(page.getByTestId("property-table")).toContainText("Lincoln Park MH/RV");
+    await expect(page.getByTestId("property-table")).not.toContainText("Sunflower");
+    const properties=await page.request.get("/api/properties");
+    expect(properties.status()).toBe(200);
+    const visible=(await properties.json()).properties;
+    expect(visible.map((p:{id:string})=>p.id).sort()).toEqual(["emporia","lincoln-park"]);
+    expect((await page.request.get("/api/properties/sunflower-estates")).status()).toBe(404);
+    await page.goto("/operations/sunflower-estates");await expect(page.getByRole("heading",{name:"Not found"})).toBeVisible();
+    await page.goto("/operations/scorecard");await expect(page.getByRole("heading",{name:"Not found"})).toBeVisible();
     expect((await page.goto("/admin"))?.status()).toBe(403);
     expect((await page.goto("/investor-relations"))?.status()).toBe(403);
     expect((await page.goto("/deals"))?.status()).toBe(403);

@@ -5,6 +5,7 @@ import { dateText } from "@/lib/format";
 
 export default async function WorkPage() {
   const user = await requireUser();
+  if(user.live)return <><PageHeader title="My work" sub="Live task status is not synced here."/><p className="text-sm">Continue working in Asana. No additional task list is required.</p></>;
   const w = dal.myWork(user);
   const all = dal.listTasks(user);
   const Row = ({ t, late }: { t: (typeof all)[number]; late?: boolean }) => (

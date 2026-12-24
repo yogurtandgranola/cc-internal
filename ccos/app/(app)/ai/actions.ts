@@ -9,6 +9,7 @@ export type ChatState = { answer: AiAnswer | null; question?: string };
 export async function askAction(_prev: ChatState, form: FormData): Promise<ChatState> {
   const user = await getCurrentUser();
   if (!user) throw new HttpError(401, "Not signed in");
+  if(user.live)throw new HttpError(403,"Live AI not connected");
   const question = String(form.get("question") ?? "");
   const provider = String(form.get("provider") ?? "") || undefined;
   try {

@@ -5,6 +5,7 @@ import { AiChat } from "./chat";
 
 export default async function AiPage() {
   const user = await requireUser();
+  if(user.live)return <><PageHeader title="AI analyst" sub="Not available for production records."/><p className="text-sm">Use the verified Operations scorecard.</p></>;
   const cfg = getStore().state.aiConfig;
   const mine = getStore().state.aiLog.filter((r) => r.userId === user.id).slice(0, 5);
   return (

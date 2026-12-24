@@ -187,4 +187,15 @@ select t.expect_denied('delegate cannot create owner', $$insert into public.user
 select t.expect('delegate can create a normal grant', t.affected($$insert into public.user_role_grants (user_id, role, scope_type) values ('00000000-0000-0000-0000-000000000006','restricted_viewer','org')$$), 1);
 rollback;
 
+
+begin;
+select t.as_user('00000000-0000-0000-0000-000000000001');
+select t.expect_denied('owner cannot read receipt table directly', 'select count(*) from public.scorecard_sync_runs');
+select t.expect_denied('owner cannot write receipt', $$insert into public.scorecard_sync_runs(id,source,report_date) values(gen_random_uuid(),'native_cron',current_date)$$);
+rollback;
+begin;
+set local role anon;
+select t.expect_denied('anon sync receipt denied', 'select count(*) from public.scorecard_sync_runs');
+rollback;
+
 \echo ALL RLS TESTS PASSED

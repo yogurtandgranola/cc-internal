@@ -5,6 +5,7 @@ import { dateText, money } from "@/lib/format";
 
 export default async function IRPage() {
   const user = await requireDepartment("ir");
+  if(user.live)return <><PageHeader title="Investor Relations" sub="Live investor records are not connected here."/><p className="text-sm">Use the existing investor systems. No prototype records are shown.</p></>;
   const investors = dal.listInvestors(user);
   const sum = dal.irSummary(user);
   const tasks = dal.listTasks(user).filter((t) => t.department === "ir");

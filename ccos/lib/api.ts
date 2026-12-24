@@ -10,6 +10,7 @@ export function route(handler: (user: SessionUser, req: Request, ctx: { params: 
       const token = (await cookies()).get(COOKIE)?.value;
       const user = await resolveUser(token);
       if (!user) throw new HttpError(401, "Not signed in");
+      if(user.mustChangePassword)throw new HttpError(403,"Password change required");
       const out = await handler(user, req, ctx);
       return out instanceof Response ? out : NextResponse.json(out, { headers: { "Cache-Control": "private, no-store" } });
     } catch (e) {
