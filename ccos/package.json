@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/migrate.mjs && next build",
+    "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -13,7 +13,9 @@
     "test:db": "bash scripts/test-db.sh",
     "test:e2e": "playwright test",
     "test:e2e:live": "bash scripts/test-live-e2e.sh",
-    "check": "npm run typecheck && npm run lint && npm test && npm run test:db"
+    "check": "npm run test:release && npm run typecheck && npm run lint && npm test && npm run test:db",
+    "test:release": "node --test tests/release/*.test.mjs",
+    "migrate:approved": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "next": "^16.4.6",

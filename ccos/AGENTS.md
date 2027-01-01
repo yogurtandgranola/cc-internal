@@ -27,6 +27,14 @@ For any coding agent or human contributor.
 - Before a change is done: `npm run check`, plus `npm run test:e2e` when pages or permissions changed.
 - Do not claim an integration works unless it was tested. Update `docs/connection-status.md` and `docs/IMPLEMENTATION_STATUS.md`.
 
+## Release discipline (applies to every agent and contributor)
+- Start every change on a named branch from the latest `main`; never push, force-push or merge directly into `main`.
+- Open a draft PR with the exact scope, tests/evidence, data and permissions impact, approved SHA, rollback plan, and unresolved risks. Run the full `CCOS CI / check` job. Do not mark missing checks or a skipped test as passing.
+- Do not merge, create a Vercel deployment, promote, redeploy or roll back without the owner's explicit approval of the exact action and commit. A successful CI run is not release approval.
+- Normal previews may use only synthetic data and separate preview-only credentials. Confirm Vercel variable target metadata first. Never use production Supabase, session, import or upstream credentials in a preview. A no-deploy request means no preview either; use a branch whose Vercel Git deployment is explicitly disabled.
+- `npm run build` is build-only. Migrations and role seed changes use a separate, approved operation after isolated database replay and backup/restore verification. Never run the migration CLI in CI, Vercel, or a preview. See the production operations runbook.
+- Never add a deployment workflow to bypass these controls. Preserve the existing cron schedule and live version until explicitly approved.
+
 ## Style
 Plain words and short sentences. Accessible by default: labels, focus, contrast, keyboard.
 

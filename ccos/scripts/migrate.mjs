@@ -1,11 +1,11 @@
 // Applies supabase/migrations/*.sql and the generated role seed to the database, once each, in order.
-// Runs at the start of a production build on Vercel. It never runs for preview builds, so an unmerged change cannot touch the real database.
-// Usage: node scripts/migrate.mjs   (reads POSTGRES_URL_NON_POOLING, only when VERCEL_ENV=production)
+// Explicit release operation only. Never called by build, preview or CI.
+// See docs/production-ops-runbook.md for the approved migration procedure.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import pg from "pg";
-import { pgConfig } from "../lib/pg-config.ts";
+import { execFileSync } from "node:child_process";
+import { assertManualEnvironment, migrationPlan } from "./release-policy.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -47,12 +47,26 @@ export async function runMigrations(client, dir = path.join(root, "supabase"), l
 }
 
 async function main() {
-  if (process.env.VERCEL_ENV !== "production") { console.log("migrate: skipped (not a production build)"); return; }
-  const url = process.env.POSTGRES_URL_NON_POOLING;
-  if (!url) { console.log("migrate: skipped (no database configured)"); return; }
-  const client = new pg.Client(pgConfig(url));
-  await client.connect();
-  try { await runMigrations(client); } finally { await client.end(); }
+  // Validate and reject before importing a driver or opening a connection.
+  assertManualEnvironment(process.env);
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const plan = migrationPlan(process.argv.slice(2), process.env, {
+    head: git(["rev-parse", "HEAD"]),
+    dirty: Boolean(git(["status", "--porcelain", "--untracked-files=normal"]))
+  });
+  const { default: pg } = await import("pg");
+  const { pgConfig } = await import("../lib/pg-config.ts");
+  const client = new pg.Client(pgConfig(plan.url));
+  try {
+    await client.connect();
+    // Serialize migration and seed transactions on the direct database connection.
+    await client.query("select pg_advisory_lock(58379906308375::bigint)");
+    await runMigrations(client);
+  } catch {
+    throw new Error("Approved migration failed; stop the release and inspect sanitized database evidence.");
+  } finally {
+    try { await client.end(); } catch { throw new Error("Migration connection could not be closed; stop and inspect sanitized evidence."); }
+  }
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   main().catch((e) => { console.error(e.message); process.exit(1); });
