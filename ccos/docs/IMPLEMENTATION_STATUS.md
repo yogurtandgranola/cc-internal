@@ -58,3 +58,6 @@ Added the private operations scorecard, immutable aggregate observations and RLS
 
 ## Production-readiness consolidation
 One read-only operating view replaces the competing live dashboard. Full operating financial history and receipts remain owner/operations-manager scoped; limited staff retain only their authorized property's operating observations. Demo routes and APIs fail closed for live sessions. The additive sync receipt migration does not rewrite existing observations and is safe to replay. Manual raw file uploads are disabled. Existing daily and weekly automation schedules are unchanged. Remaining external evidence gaps and unavailable integration states must remain explicit.
+
+## Release safety review (2026-12-31; proposed, not deployed)
+Build-only application command; explicit guarded database migration procedure; always-on required CI check; Git automatic deployment disabled for main and the review branch only; separate preview credentials and no production data in preview. Do not interpret a draft PR or passing tests as proof of production rollout.

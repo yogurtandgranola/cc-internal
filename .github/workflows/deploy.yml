@@ -1,7 +1,6 @@
 name: Deploy
 on:
-  push:
-    branches: [main]
+  # Legacy static dashboard only; never deploy it as a side effect of a CCOS merge.
   workflow_dispatch:
 jobs:
   deploy:

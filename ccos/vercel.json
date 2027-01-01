@@ -1,1 +1,14 @@
-{ "crons": [{ "path": "/api/sync/rentmanager", "schedule": "0 11 * * *" }] }
+{
+  "crons": [
+    {
+      "path": "/api/sync/rentmanager",
+      "schedule": "0 11 * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": false,
+      "safety/release-gate": false
+    }
+  }
+}
