@@ -49,4 +49,6 @@ jobs:
             npx playwright install chromium
           fi
           npm run test:e2e
+          # Explicitly exercise the opt-in synthetic-only scorecard preview (no Vercel deployment).
+          CCOS_SCORECARD_PREVIEW=1 npm run test:e2e -- e2e/scorecard-preview.spec.ts
           npm run test:e2e:live

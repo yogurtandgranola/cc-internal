@@ -86,6 +86,7 @@ test("required CI check runs on all main PRs and includes tests without deployme
   assert.match(ci, /contents: read/);
   assert.match(ci, /persist-credentials: false/);
   for (const script of ["test:release", "typecheck", "lint", "test:db", "build", "test:e2e", "test:e2e:live"]) assert.ok(ci.includes("npm run " + script), script);
+  assert.match(ci, /CCOS_SCORECARD_PREVIEW=1 npm run test:e2e -- e2e\/scorecard-preview\.spec\.ts/);
   assert.doesNotMatch(ci, /secrets\.|vercel deploy|wrangler/);
 });
 
